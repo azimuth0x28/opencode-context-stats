@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-// Context stats TUI plugin: `/stats` opens a context window breakdown whose categories,
+// Context stats TUI plugin: `/context-stats` opens a context window breakdown whose categories,
 // token accounting and reconciliation mirror OpenCode Desktop. Selecting a category
 // lists its items (50-char preview + tokens); selecting an item opens its full text.
 import { Plugin } from "@opencode/plugin/tui"
@@ -576,7 +576,7 @@ export default Plugin.define({
           title: "Context stats",
           group: "Session",
           palette: true,
-          slash: { name: "stats" },
+          slash: { name: "context-stats" },
           run: () => openStats(),
         },
       ],

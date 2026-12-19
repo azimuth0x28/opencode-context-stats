@@ -1,6 +1,6 @@
 # opencode-context-stats
 
-TUI plugin for OpenCode V2. The `/stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of messages with the first 50 characters as a preview, and the full text of the selected item.
+TUI plugin for OpenCode V2. The `/context-stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of messages with the first 50 characters as a preview, and the full text of the selected item.
 
 The plugin needs no tokenizer. It reads the server methods `experimental.session.contextUsage` and `experimental.session.contextRaw`.
 
@@ -14,24 +14,13 @@ opencode plugin add 'git+https://github.com/azimuth0x28/opencode-context-stats.g
 
 OpenCode also accepts other Git specifiers, such as `github:azimuth0x28/opencode-context-stats` or an SSH repository URL. This package ships only the TUI part, so `opencode plugin add` writes it to the global `cli.json`.
 
-The built-in `opencode.stats` plugin registers `/stats` as well. Disable it so the command opens this window without a conflict. Edit `~/.config/opencode/cli.json` and add `-opencode.stats` next to the entry that `opencode plugin add` wrote:
-
-```jsonc
-{
-  "plugins": [
-    "git+https://github.com/azimuth0x28/opencode-context-stats.git",
-    "-opencode.stats"
-  ]
-}
-```
-
-Keep the plugin string exactly as it appears in your config if you installed it with a different Git specifier. The important part is the `-opencode.stats` entry.
+The plugin registers `/context-stats`. OpenCode's built-in `opencode.stats` plugin keeps its own `/stats` command, so both commands work side by side.
 
 ## Controls
 
 | Action | Keys |
 |---|---|
-| Open statistics | `/stats` or `Context stats` in the command palette |
+| Open statistics | `/context-stats` or `Context stats` in the command palette |
 | Select a row | `Up` / `Down` or `j` / `k` |
 | Open a category or message | `Enter` or click |
 | Scroll a list or text | `PgUp` / `PgDn`, `Home` / `End` |
@@ -64,8 +53,7 @@ To run the working copy without installing from Git, point `~/.config/opencode/c
 ```jsonc
 {
   "plugins": [
-    "/path/to/opencode-context-stats",
-    "-opencode.stats"
+    "/path/to/opencode-context-stats"
   ]
 }
 ```

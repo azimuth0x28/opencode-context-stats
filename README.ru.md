@@ -1,8 +1,10 @@
 # opencode-context-stats
 
-TUI-плагин для OpenCode V2. Команда `/stats` открывает отдельное окно со статистикой контекста активной сессии: категории и расчёт как в OpenCode Desktop, доля каждой категории, список сообщений с превью первых 50 символов и полный текст выбранного сообщения.
+TUI-плагин для OpenCode V2. Команда `/context-stats` открывает отдельное окно со статистикой контекста активной сессии: категории и расчёт как в OpenCode Desktop, доля каждой категории, список сообщений с превью первых 50 символов и полный текст выбранного сообщения.
 
 Плагин не использует токенайзер. Данные приходят из серверных методов OpenCode `experimental.session.contextUsage` и `experimental.session.contextRaw`.
+
+Английская документация: [README.md](README.md).
 
 ## Установка из Git
 
@@ -12,24 +14,13 @@ opencode plugin add 'git+https://github.com/Azimuth0x28/opencode-context-stats.g
 
 Поддерживаются и остальные Git-форматы OpenCode, например `github:Azimuth0x28/opencode-context-stats` или SSH-адрес репозитория. Плагин содержит только TUI-часть, поэтому `opencode plugin add` добавит его в глобальный `cli.json`.
 
-Встроенный плагин `opencode.stats` тоже регистрирует `/stats`. Чтобы команда открывала это окно без конфликта, отключите встроенный плагин в `~/.config/opencode/cli.json`:
-
-```jsonc
-{
-  "plugins": [
-    "git+https://github.com/Azimuth0x28/opencode-context-stats.git",
-    "-opencode.stats"
-  ]
-}
-```
-
-Строка установленного плагина может отличаться, если вы ставили его через другой Git-адрес. Важна запись `-opencode.stats`.
+Плагин регистрирует `/context-stats`. Встроенный плагин OpenCode `opencode.stats` сохраняет свою команду `/stats`, поэтому обе команды работают независимо.
 
 ## Управление
 
 | Действие | Клавиши |
 |---|---|
-| Открыть статистику | `/stats` или команда `Context stats` в палитре |
+| Открыть статистику | `/context-stats` или команда `Context stats` в палитре |
 | Выбрать строку | `↑` / `↓` или `j` / `k` |
 | Открыть категорию или сообщение | `Enter` или клик |
 | Листать список или текст | `PgUp` / `PgDn`, `Home` / `End` |
@@ -62,8 +53,7 @@ bun build src/tui.tsx --external '@opencode/plugin/tui' --external 'solid-js' --
 ```jsonc
 {
   "plugins": [
-    "/home/evgeniy/workspace/ai/opencode-context-stats",
-    "-opencode.stats"
+    "/home/evgeniy/workspace/ai/opencode-context-stats"
   ]
 }
 ```
