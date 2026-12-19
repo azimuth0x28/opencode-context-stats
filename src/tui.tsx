@@ -4,7 +4,55 @@
 // lists its items (50-char preview + tokens); selecting an item opens its full text.
 import { Plugin } from "@opencode/plugin/tui"
 import { createSignal, For, Show } from "solid-js"
-import { categoryLabel, deriveUsage, formatBytes, formatShare, formatTokens, preview, wrapText } from "./format"
+import {
+  categoryLabel,
+  deriveUsage,
+  formatBytes,
+  formatShare,
+  formatTokens,
+  MINI_BAR_WIDTH,
+  miniBarCells,
+  preview,
+  stackedBar,
+  stackedBarWidth,
+  sumPositiveTokens,
+  wrapText,
+} from "./format"
+
+const COLOR_STEPS = [400, 300, 500, 200, 600, 100, 700, 50, 800, 900, 950] as const
+
+function baseThemeColor(theme: any): any {
+  return theme?.text?.base ?? theme?.text?.muted
+}
+
+function mutedThemeColor(theme: any): any {
+  return theme?.text?.muted ?? theme?.text?.base
+}
+
+/** Resolves a categorical row/segment color, falling back to the active theme's text colors. */
+function categoricalThemeColor(theme: any, index: number): any {
+  const fallback = baseThemeColor(theme)
+  const palette = Array.isArray(theme?.categorical) ? theme.categorical : []
+  if (palette.length === 0) return fallback
+  const safeIndex = Number.isFinite(index) ? Math.abs(Math.floor(index)) : 0
+  const entry = palette[safeIndex % palette.length]
+  if (entry == null) return fallback
+  if (typeof entry === "string" || typeof entry === "number") return entry
+  if (typeof entry === "object") {
+    for (const step of COLOR_STEPS) {
+      const color = entry[step]
+      if (color != null) return color
+    }
+    if (typeof entry.equals === "function" || ("r" in entry && "g" in entry && "b" in entry)) return entry
+    const values = Object.values(entry).filter((value) => value != null)
+    if (values.length > 0) return values[0]
+  }
+  return fallback
+}
+
+function isOtherLabel(value: any): boolean {
+  return value?.id === "other" || value?.label === "Other"
+}
 
 type BucketItem = {
   id: string
@@ -210,7 +258,10 @@ export default Plugin.define({
       return d?.buckets.find((b: any) => b.id === catId)
     }
 
-    const statRows = (): Array<{ kind: "bucket"; id: string; label: string; tokens: number; share: string; count: number } | { kind: "other"; label: string; tokens: number; share: string }> => {
+    const statRows = (): Array<
+      | { kind: "bucket"; id: string; label: string; tokens: number; share: string; shareValue: number; count: number }
+      | { kind: "other"; label: string; tokens: number; share: string; shareValue: number; count: number }
+    > => {
       const d = derived()
       if (!d) return []
       const rows: any[] = d.buckets.map((b: any) => ({
@@ -219,10 +270,18 @@ export default Plugin.define({
         label: b.label,
         tokens: b.tokens,
         share: formatShare(b.tokens, d.denom),
+        shareValue: d.denom > 0 ? b.tokens / d.denom : 0,
         count: b.count,
       }))
       if (d.showOther) {
-        rows.push({ kind: "other", label: "Other", tokens: d.unattributedTok, share: formatShare(d.unattributedTok, d.denom), count: 0 })
+        rows.push({
+          kind: "other",
+          label: "Other",
+          tokens: d.unattributedTok,
+          share: formatShare(d.unattributedTok, d.denom),
+          shareValue: d.denom > 0 ? d.unattributedTok / d.denom : 0,
+          count: 0,
+        })
       }
       return rows
     }
@@ -709,6 +768,33 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
     const start = Math.max(0, Math.min(cur.offset || 0, Math.max(0, list.length - page())))
     return list.slice(start, start + page()).map((row: any, i: number) => ({ row, index: start + i }))
   }
+  const muted = () => mutedThemeColor(theme())
+  const rowColor = (index: number, row: any) => {
+    if (row?.kind === "other" || isOtherLabel(row)) return muted()
+    return categoricalThemeColor(theme(), index)
+  }
+  const segmentColor = (segment: any) => {
+    if (segment?.key === "other" || segment?.label === "Other") return muted()
+    const index = rows().findIndex((row: any) => row.kind === "bucket" && row.id === segment?.key)
+    return categoricalThemeColor(theme(), index >= 0 ? index : 0)
+  }
+  const chartsVisible = () => {
+    return (
+      !!d() &&
+      !props.ctrl.loading() &&
+      !props.ctrl.failure() &&
+      rows().some((row: any) => Number(row.tokens) > 0)
+    )
+  }
+  const statsBar = () => {
+    const data = d()
+    const inputs = rows().map((row: any) => ({
+      id: row.kind === "bucket" ? row.id : "other",
+      label: row.label,
+      tokens: Number(row.tokens) || 0,
+    }))
+    return stackedBar(inputs, stackedBarWidth(props.ctrl.textWidth()), data?.denom ?? 0)
+  }
   const onClickRow = (index: number, row: any) => {
     if (row.kind !== "bucket") return
     props.ctrl.openCategory(row.id)
@@ -784,9 +870,24 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
             <Show when={data().overflow}>
               <text fg={theme().text.feedback.error.base}>Over the model context limit.</text>
             </Show>
+            <Show when={chartsVisible()}>
+              <box flexDirection="row">
+                <text>
+                  {"  "}
+                  {statsBar().segments.map((segment: any) =>
+                    segment.cells > 0 ? (
+                      <span style={{ fg: segmentColor(segment) }}>{"█".repeat(segment.cells)}</span>
+                    ) : null,
+                  )}
+                  {statsBar().track > 0 ? (
+                    <span style={{ fg: muted() }}>{"░".repeat(statsBar().track)}</span>
+                  ) : null}
+                </text>
+              </box>
+            </Show>
             <text fg={theme().text.muted}>{" "}</text>
             <box flexDirection="row">
-              <text fg={theme().text.muted}>{"  " + "Category".padEnd(30) + " " + "Tokens".padStart(8) + " " + "Share".padStart(7) + "  Items"}</text>
+              <text fg={theme().text.muted}>{"  " + "Category".padEnd(30) + " " + "Tokens".padStart(8) + " " + "Share".padStart(18) + "  Items"}</text>
             </box>
             <For each={visible()}>
               {(entry: any) => {
@@ -795,11 +896,21 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
                 const tokens = formatTokens(entry.row.tokens).padStart(8)
                 const share = entry.row.share.padStart(7)
                 const count = entry.row.kind === "bucket" ? String(entry.row.count) : ""
+                const cells = () => miniBarCells(Number(entry.row.shareValue) || 0)
+                const fill = () => "█".repeat(cells())
+                const track = () => "░".repeat(Math.max(0, MINI_BAR_WIDTH - cells()))
+                const rowFg = () => (selected() ? theme().text.base : theme().text.muted)
+                const plain = () => (selected() ? "› " : "  ") + label + " " + tokens + " " + share + "  " + count
                 return (
                   <box onMouseUp={() => onClickRow(entry.index, entry.row)}>
-                    <text fg={selected() ? theme().text.base : theme().text.muted}>
-                      {(selected() ? "› " : "  ") + label + " " + tokens + " " + share + "  " + count}
-                    </text>
+                    <Show when={chartsVisible()} fallback={<text fg={rowFg()}>{plain()}</text>}>
+                      <text fg={rowFg()}>
+                        {(selected() ? "› " : "  ") + label + " " + tokens + " "}
+                        <span style={{ fg: rowColor(entry.index, entry.row) }}>{fill()}</span>
+                        <span style={{ fg: muted() }}>{track()}</span>
+                        {" " + share + "  " + count}
+                      </text>
+                    </Show>
                   </box>
                 )
               }}
@@ -847,6 +958,32 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
       ? `Showing top ${b.items.length} of ${b.count} items.`
       : null
   }
+  const items = (): BucketItem[] => (Array.isArray(bucket()?.items) ? bucket().items : []) as BucketItem[]
+  const muted = () => mutedThemeColor(theme())
+  const itemDenom = () => sumPositiveTokens(items())
+  const chartsVisible = () => {
+    return !!bucket() && !props.ctrl.loading() && !props.ctrl.failure() && itemDenom() > 0
+  }
+  const itemColor = (index: number, item: any) => {
+    if (isOtherLabel(item)) return muted()
+    return categoricalThemeColor(theme(), index)
+  }
+  const segmentColor = (segment: any) => {
+    if (segment?.key === "other" || segment?.label === "Other") return muted()
+    const match = /^item-(\d+)$/.exec(String(segment?.key ?? ""))
+    if (!match) return baseThemeColor(theme())
+    const index = Number(match[1])
+    const item = items()[index]
+    return item ? itemColor(index, item) : baseThemeColor(theme())
+  }
+  const categoryBar = () => {
+    const inputs = items().map((item, index) => ({
+      id: isOtherLabel(item) ? "other" : `item-${index}`,
+      label: String(item.label ?? item.id ?? "item"),
+      tokens: Number(item.tokens) || 0,
+    }))
+    return stackedBar(inputs, stackedBarWidth(props.ctrl.textWidth()), itemDenom())
+  }
   return (
     <box flexDirection="column">
       <box flexDirection="row" justifyContent="space-between">
@@ -856,6 +993,21 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
       <text fg={theme().text.muted}>{meta()}</text>
       <Show when={truncated()}>
         <text fg={theme().text.muted}>{truncated()}</text>
+      </Show>
+      <Show when={chartsVisible()}>
+        <box flexDirection="row">
+          <text>
+            {"  "}
+            {categoryBar().segments.map((segment: any) =>
+              segment.cells > 0 ? (
+                <span style={{ fg: segmentColor(segment) }}>{"█".repeat(segment.cells)}</span>
+              ) : null,
+            )}
+            {categoryBar().track > 0 ? (
+              <span style={{ fg: muted() }}>{"░".repeat(categoryBar().track)}</span>
+            ) : null}
+          </text>
+        </box>
       </Show>
       <text fg={theme().text.muted}>{" "}</text>
       <Show when={bucket()} fallback={<text fg={theme().text.muted}>Category is not present in the current context. Esc to go back.</text>}>
@@ -869,11 +1021,23 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
                 entry.item.inTok != null || entry.item.outTok != null
                   ? `  in ${formatTokens(entry.item.inTok || 0)} / out ${formatTokens(entry.item.outTok || 0)}`
                   : ""
+              const itemTokens = () => Math.max(0, Number(entry.item.tokens) || 0)
+              const cells = () => miniBarCells(itemDenom() > 0 ? itemTokens() / itemDenom() : 0)
+              const fill = () => "█".repeat(cells())
+              const track = () => "░".repeat(Math.max(0, MINI_BAR_WIDTH - cells()))
+              const pct = () => formatShare(itemTokens(), itemDenom()).padStart(6)
+              const rowFg = () => (selected() ? theme().text.base : theme().text.muted)
+              const plain = () => (selected() ? "› " : "  ") + label + "  " + tokens + extra
               return (
                 <box onMouseUp={() => props.ctrl.openItem(v().catId, entry.index)}>
-                  <text fg={selected() ? theme().text.base : theme().text.muted}>
-                    {(selected() ? "› " : "  ") + label + "  " + tokens + extra}
-                  </text>
+                  <Show when={chartsVisible()} fallback={<text fg={rowFg()}>{plain()}</text>}>
+                    <text fg={rowFg()}>
+                      {(selected() ? "› " : "  ") + label + "  " + tokens + "  "}
+                      <span style={{ fg: itemColor(entry.index, entry.item) }}>{fill()}</span>
+                      <span style={{ fg: muted() }}>{track()}</span>
+                      {" " + pct() + extra}
+                    </text>
+                  </Show>
                 </box>
               )
             }}
