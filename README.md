@@ -1,6 +1,6 @@
 # opencode-context-stats
 
-TUI plugin for OpenCode V2. The `/context-stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of messages with the first 50 characters as a preview, and the full text of the selected item.
+TUI plugin for OpenCode V2. The `/context-stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of items with single-line previews clipped to a fixed label column, and the full text of the selected item.
 
 The plugin needs no tokenizer. It reads the server methods `experimental.session.contextUsage` and `experimental.session.contextRaw`.
 
@@ -37,6 +37,7 @@ The plugin registers `/context-stats`. OpenCode's built-in `opencode.stats` plug
 - A one-line composition bar above the category table with proportional segments colored to match each row. Tiny categories merge into an aggregate `Other` segment.
 - Category shares. Each row has a 10-cell share mini-bar beside its percentage. When the estimate noticeably differs from measured tokens, the window shows a warning and scales small or moderate overestimates down to the measured count. Large mismatches keep the original estimates.
 - An opened category shows its own composition bar, plus item share mini-bars and percentages based on the category item total.
+- Fixed-width, normalized columns keep token counts, mini-bars, percentages, and `in` / `out` values aligned when labels have different lengths. Long labels are truncated with an ellipsis.
 - Category items with token counts and full text on `Enter`: system prompts and tool definitions come from `contextUsage`, messages and tool output from `session.message.get`, and the rest from `contextRaw`.
 
 If the server does not support these methods, the window reports that statistics are unavailable.

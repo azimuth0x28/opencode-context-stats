@@ -3,6 +3,10 @@ import {
   MINI_BAR_WIDTH,
   computeReconcile,
   deriveUsage,
+  detailExtraLayout,
+  detailLabelWidth,
+  fitColumn,
+  formatDetailExtra,
   formatShare,
   formatTokens,
   miniBar,
@@ -362,5 +366,56 @@ describe("chart accounting across reconciliation modes", () => {
     const single = stackedBar([{ id: "0", label: "Catalog", tokens: 900 }], 10, sumPositiveTokens([{ tokens: 900 }]))
     expect(single.filled).toBe(10)
     expect(single.segments[0].cells).toBe(10)
+  })
+})
+
+describe("table column layout", () => {
+  test("fits labels and values to exact column widths", () => {
+    expect(fitColumn("hello", 8)).toBe("hello   ")
+    expect(fitColumn("  execute\n  (search)  ", 16)).toBe("execute (search)")
+    expect(fitColumn("abcdefghijklmnopqrstuvwxyz", 10)).toBe("abcdefghi…")
+    expect(fitColumn("abcdef", 1)).toBe("…")
+    expect(fitColumn("abcdef", 0)).toBe("")
+    expect(fitColumn("1.5k", 8, "right")).toBe("    1.5k")
+    expect(fitColumn("too-long-value", 6, "right")).toBe("too-l…")
+  })
+
+  test("normalizes item extra columns to a shared width", () => {
+    const items = [
+      { inTok: 17, outTok: 3500 },
+      { inTok: 56_000, outTok: 414 },
+      { tokens: 100 },
+    ]
+    const layout = detailExtraLayout(items)
+    expect(layout).toEqual({ inWidth: 3, outWidth: 4, width: 19 })
+    const first = formatDetailExtra(items[0], layout)
+    const second = formatDetailExtra(items[1], layout)
+    expect(first).toBe("  in  17 / out 3.5k")
+    expect(second).toBe("  in 56k / out  414")
+    expect(first).toHaveLength(19)
+    expect(second).toHaveLength(19)
+    expect(formatDetailExtra(items[2], layout)).toBe("")
+    expect(detailExtraLayout([{ tokens: 100 }])).toEqual({ inWidth: 0, outWidth: 0, width: 0 })
+  })
+
+  test("derives a bounded label column that keeps rows within available width", () => {
+    expect(detailLabelWidth(96, 19, true)).toBe(46)
+    expect(detailLabelWidth(68, 19, true)).toBe(18)
+    expect(detailLabelWidth(96, 0, true)).toBe(50)
+    expect(detailLabelWidth(96, 19, false)).toBe(50)
+    expect(detailLabelWidth(68, 19, false)).toBe(37)
+    expect(detailLabelWidth(24, 19, true)).toBe(8)
+  })
+
+  test("keeps chart and plain category rows within the available width", () => {
+    const available = detailLabelWidth(96, 19, true)
+    const label = fitColumn("execute (context7.resolve-library-id)", available)
+    const tokens = fitColumn(formatTokens(488), 8, "right")
+    const extra = formatDetailExtra({ inTok: 56_000, outTok: 414 }, detailExtraLayout([{ inTok: 17, outTok: 3500 }, { inTok: 56_000, outTok: 414 }]))
+    const row = "  " + label + "  " + tokens + "  " + "█".repeat(10) + " " + "2.5%".padStart(6) + extra
+    expect(row).toHaveLength(96)
+    expect(row.slice(0, 2)).toBe("  ")
+    expect(row.slice(2 + available + 2, 2 + available + 2 + 8)).toBe(tokens)
+    expect(row.slice(2 + available + 2 + 8 + 2, 2 + available + 2 + 8 + 2 + 10)).toBe("█".repeat(10))
   })
 })
