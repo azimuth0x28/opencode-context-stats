@@ -217,3 +217,166 @@ export function wrapText(text: string, width: number): string[] {
   }
   return out.length > 0 ? out : [""]
 }
+
+export interface BarInput {
+  id: string
+  label: string
+  tokens: number
+}
+
+export interface BarSegment {
+  key: string
+  label: string
+  tokens: number
+  cells: number
+}
+
+export interface StackedBarGeometry {
+  segments: BarSegment[]
+  filled: number
+  track: number
+  width: number
+}
+
+export const MINI_BAR_WIDTH = 10
+
+/** Sums positive token values from category items, ignoring zero and invalid entries. */
+export function sumPositiveTokens(items: ReadonlyArray<{ tokens?: unknown }> | null | undefined): number {
+  if (!Array.isArray(items)) return 0
+  let total = 0
+  for (const item of items) {
+    const value = Number((item as any)?.tokens)
+    if (Number.isFinite(value) && value > 0) total += value
+  }
+  return total
+}
+
+/**
+ * Builds proportional cells for one-line composition bars. Tiny segments and
+ * segments that would receive less than one cell merge into an aggregate Other
+ * segment. Cells are allocated with the largest remainder method.
+ */
+export function stackedBar(items: BarInput[], width: number, denom = 0): StackedBarGeometry {
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0
+  const source = Array.isArray(items) ? items : []
+  const positive = source
+    .map((item) => {
+      const rawTokens = Number(item?.tokens)
+      const tokens = Number.isFinite(rawTokens) && rawTokens > 0 ? rawTokens : 0
+      const id = String(item?.id ?? "")
+      const label = String(item?.label ?? id)
+      return { id, label, tokens, other: id === "other" || label === "Other" }
+    })
+    .filter((item) => item.tokens > 0)
+
+  if (w <= 0 || positive.length === 0) {
+    return { segments: [], filled: 0, track: w, width: w }
+  }
+
+  const total = positive.reduce((sum, item) => sum + item.tokens, 0)
+  const requestedDenom = Number.isFinite(denom) && denom > 0 ? denom : 0
+  const effectiveDenom = Math.max(requestedDenom, total)
+
+  let otherTokens = 0
+  const kept = new Set<{ id: string; label: string; tokens: number; other: boolean }>()
+  for (const item of positive) {
+    if (item.other) {
+      otherTokens += item.tokens
+      continue
+    }
+    const rawCells = (item.tokens / effectiveDenom) * w
+    if (rawCells < 1) {
+      otherTokens += item.tokens
+    } else {
+      kept.add(item)
+    }
+  }
+
+  const ordered: Array<{ id: string; label: string; tokens: number }> = []
+  let otherAdded = false
+  for (const item of positive) {
+    if (item.other) {
+      if (!otherAdded) {
+        ordered.push({ id: item.id || "other", label: item.label || "Other", tokens: otherTokens })
+        otherAdded = true
+      }
+      continue
+    }
+    if (kept.has(item)) {
+      ordered.push({ id: item.id, label: item.label, tokens: item.tokens })
+    }
+  }
+  if (!otherAdded && otherTokens > 0) {
+    ordered.push({ id: "other", label: "Other", tokens: otherTokens })
+  }
+
+  const displayedTokens = ordered.reduce((sum, item) => sum + item.tokens, 0)
+  const trackTokens = Math.max(0, effectiveDenom - displayedTokens)
+  const quotas = ordered.map((item) => ({
+    quota: (item.tokens / effectiveDenom) * w,
+    cells: 0,
+    remainder: 0,
+  }))
+  const trackQuota = {
+    quota: (trackTokens / effectiveDenom) * w,
+    cells: 0,
+    remainder: 0,
+  }
+  const groups = [...quotas, trackQuota]
+
+  let used = 0
+  for (const group of groups) {
+    const floored = Math.floor(group.quota + 1e-9)
+    group.cells = floored
+    group.remainder = group.quota - floored
+    used += floored
+  }
+
+  let remaining = Math.max(0, w - used)
+  const order = groups.map((_, index) => index).sort((a, b) => {
+    const diff = groups[b].remainder - groups[a].remainder
+    return diff !== 0 ? diff : a - b
+  })
+  for (let i = 0; remaining > 0; i++) {
+    groups[order[i % order.length]].cells += 1
+    remaining -= 1
+  }
+
+  const segments = ordered.map((item, index) => ({
+    key: item.id,
+    label: item.label,
+    tokens: item.tokens,
+    cells: quotas[index].cells,
+  }))
+  const filled = segments.reduce((sum, segment) => sum + segment.cells, 0)
+
+  return {
+    segments,
+    filled,
+    track: Math.max(0, w - filled),
+    width: w,
+  }
+}
+
+/** Returns the filled cell count for a fixed-width share mini-bar. */
+export function miniBarCells(share: number, width = MINI_BAR_WIDTH): number {
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0
+  if (w <= 0) return 0
+  const value = Number.isFinite(share) ? share : 0
+  if (value <= 0) return 0
+  if (value >= 1) return w
+  return Math.max(1, Math.min(w, Math.round(value * w)))
+}
+
+/** Returns a mini-bar string such as `████░░░░░░` for a 42% share. */
+export function miniBar(share: number, width = MINI_BAR_WIDTH): string {
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0
+  const cells = miniBarCells(share, w)
+  return "█".repeat(cells) + "░".repeat(Math.max(0, w - cells))
+}
+
+/** Clamps composition bar width to the dialog content width, capped at 96 cells. */
+export function stackedBarWidth(available: number): number {
+  const value = Number.isFinite(available) && available > 0 ? Math.floor(available) : 40
+  return Math.max(10, Math.min(96, value))
+}

@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { computeReconcile, deriveUsage, formatShare, formatTokens, preview, wrapText } from "../src/format"
+import {
+  MINI_BAR_WIDTH,
+  computeReconcile,
+  deriveUsage,
+  formatShare,
+  formatTokens,
+  miniBar,
+  miniBarCells,
+  preview,
+  stackedBar,
+  stackedBarWidth,
+  sumPositiveTokens,
+  wrapText,
+} from "../src/format"
 
 describe("computeReconcile", () => {
   test("handles no measured request", () => {
@@ -112,5 +125,242 @@ describe("formatting helpers", () => {
     expect(wrapText("abcdefghij", 8)).toEqual(["abcdefgh", "ij"])
     expect(wrapText("one\n\ntwo", 10)).toEqual(["one", "", "two"])
     expect(wrapText("", 10)).toEqual([""])
+  })
+})
+
+describe("stacked bar geometry", () => {
+  test("allocates proportional cells in input order and fills the width", () => {
+    const bar = stackedBar(
+      [
+        { id: "baseline", label: "System", tokens: 600 },
+        { id: "chat", label: "Messages", tokens: 400 },
+      ],
+      10,
+      1000,
+    )
+
+    expect(bar.width).toBe(10)
+    expect(bar.segments.map((segment) => ({ key: segment.key, cells: segment.cells }))).toEqual([
+      { key: "baseline", cells: 6 },
+      { key: "chat", cells: 4 },
+    ])
+    expect(bar.filled).toBe(10)
+    expect(bar.track).toBe(0)
+    expect(bar.segments.reduce((sum, segment) => sum + segment.cells, 0) + bar.track).toBe(bar.width)
+  })
+
+  test("keeps unfilled track when the denominator exceeds displayed tokens", () => {
+    const bar = stackedBar([{ id: "baseline", label: "System", tokens: 600 }], 10, 1000)
+
+    expect(bar.segments[0].cells).toBe(6)
+    expect(bar.filled).toBe(6)
+    expect(bar.track).toBe(4)
+    expect(bar.filled + bar.track).toBe(bar.width)
+  })
+
+  test("merges tiny segments into an aggregate Other segment", () => {
+    const bar = stackedBar(
+      [
+        { id: "baseline", label: "System", tokens: 600 },
+        { id: "chat", label: "Messages", tokens: 280 },
+        { id: "one", label: "One", tokens: 40 },
+        { id: "two", label: "Two", tokens: 40 },
+        { id: "three", label: "Three", tokens: 40 },
+      ],
+      10,
+      1000,
+    )
+
+    expect(bar.segments.map((segment) => segment.key)).toEqual(["baseline", "chat", "other"])
+    expect(bar.segments[2]).toMatchObject({ key: "other", tokens: 120, cells: 1 })
+    expect(bar.segments.reduce((sum, segment) => sum + segment.cells, 0)).toBe(bar.width)
+  })
+
+  test("merges tiny segments into an existing Other row and preserves row order", () => {
+    const merged = stackedBar(
+      [
+        { id: "baseline", label: "System", tokens: 800 },
+        { id: "other", label: "Other", tokens: 150 },
+        { id: "tiny", label: "Tiny", tokens: 50 },
+      ],
+      10,
+      1000,
+    )
+    expect(merged.segments.map((segment) => ({ key: segment.key, tokens: segment.tokens, cells: segment.cells }))).toEqual([
+      { key: "baseline", tokens: 800, cells: 8 },
+      { key: "other", tokens: 200, cells: 2 },
+    ])
+
+    const ordered = stackedBar(
+      [
+        { id: "chat", label: "Messages", tokens: 400 },
+        { id: "other", label: "Other", tokens: 100 },
+        { id: "baseline", label: "System", tokens: 500 },
+      ],
+      10,
+      1000,
+    )
+    expect(ordered.segments.map((segment) => segment.key)).toEqual(["chat", "other", "baseline"])
+    expect(ordered.segments.map((segment) => segment.cells)).toEqual([4, 1, 5])
+  })
+
+  test("ignores zero tokens and handles tiny widths", () => {
+    const withZero = stackedBar(
+      [
+        { id: "zero", label: "Zero", tokens: 0 },
+        { id: "baseline", label: "System", tokens: 600 },
+      ],
+      10,
+      1000,
+    )
+    expect(withZero.segments.map((segment) => segment.key)).toEqual(["baseline"])
+    expect(withZero.track).toBe(4)
+
+    const empty = stackedBar([{ id: "zero", label: "Zero", tokens: 0 }], 10, 1000)
+    expect(empty).toEqual({ segments: [], filled: 0, track: 10, width: 10 })
+
+    const narrow = stackedBar(
+      [
+        { id: "a", label: "A", tokens: 250 },
+        { id: "b", label: "B", tokens: 250 },
+        { id: "c", label: "C", tokens: 250 },
+        { id: "d", label: "D", tokens: 250 },
+      ],
+      2,
+      1000,
+    )
+    expect(narrow.segments).toEqual([{ key: "other", label: "Other", tokens: 1000, cells: 2 }])
+    expect(narrow.filled).toBe(2)
+    expect(narrow.track).toBe(0)
+
+    expect(stackedBar([{ id: "a", label: "A", tokens: 250 }], 0, 1000)).toEqual({
+      segments: [],
+      filled: 0,
+      track: 0,
+      width: 0,
+    })
+  })
+})
+
+describe("mini bars and chart widths", () => {
+  test("renders 10-cell mini bars with visible positive shares and a 100% clamp", () => {
+    expect(MINI_BAR_WIDTH).toBe(10)
+    expect(miniBarCells(0.42)).toBe(4)
+    expect(miniBar(0.42)).toBe("████░░░░░░")
+    expect(miniBarCells(0.001)).toBe(1)
+    expect(miniBar(0.001)).toBe("█░░░░░░░░░")
+    expect(miniBarCells(1)).toBe(10)
+    expect(miniBarCells(1.3)).toBe(10)
+    expect(miniBar(1.3)).toBe("██████████")
+    expect(miniBarCells(0)).toBe(0)
+    expect(miniBarCells(-0.2)).toBe(0)
+    expect(miniBar(0)).toBe("░░░░░░░░░░")
+  })
+
+  test("clamps composition bar width to the dialog content area", () => {
+    expect(stackedBarWidth(200)).toBe(96)
+    expect(stackedBarWidth(68)).toBe(68)
+    expect(stackedBarWidth(4)).toBe(10)
+    expect(stackedBarWidth(Number.NaN)).toBe(40)
+  })
+})
+
+describe("chart accounting across reconciliation modes", () => {
+  test("renders charts from estimated tokens when measured is zero", () => {
+    const derived = deriveUsage({
+      window: { measured: 0, limit: 0 },
+      buckets: [
+        { id: "baseline", tokens: 600, count: 1, items: [] },
+        { id: "chat", tokens: 400, count: 1, items: [] },
+      ],
+      estimatedTotal: 1000,
+      steps: [],
+    })
+    const bar = stackedBar(
+      derived.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, tokens: bucket.tokens })),
+      10,
+      derived.denom,
+    )
+
+    expect(bar.segments.map((segment) => segment.cells)).toEqual([6, 4])
+  })
+
+  test("shows the unattributed Other row in the bar under the measured prompt total", () => {
+    const derived = deriveUsage({
+      window: { measured: 1000, limit: 4000 },
+      buckets: [{ id: "baseline", tokens: 600, count: 1, items: [] }],
+      estimatedTotal: 600,
+      steps: [],
+    })
+    expect(derived.reconcile.kind).toBe("under")
+    expect(derived.showOther).toBe(true)
+
+    const items = derived.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, tokens: bucket.tokens }))
+    if (derived.showOther) items.push({ id: "other", label: "Other", tokens: derived.unattributedTok })
+    const bar = stackedBar(items, 10, derived.denom)
+
+    expect(bar.segments.map((segment) => ({ key: segment.key, cells: segment.cells }))).toEqual([
+      { key: "baseline", cells: 6 },
+      { key: "other", cells: 4 },
+    ])
+  })
+
+  test("uses scaled drift tokens but clamps mismatch filling without changing labels", () => {
+    const drift = deriveUsage({
+      window: { measured: 1000, limit: 4000 },
+      buckets: [
+        { id: "baseline", tokens: 660, count: 1, items: [] },
+        { id: "chat", tokens: 440, count: 1, items: [] },
+      ],
+      estimatedTotal: 1100,
+      steps: [],
+    })
+    expect(drift.reconcile.kind).toBe("drift")
+    const driftBar = stackedBar(
+      drift.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, tokens: bucket.tokens })),
+      10,
+      drift.denom,
+    )
+    expect(driftBar.segments.map((segment) => segment.cells)).toEqual([6, 4])
+
+    const mismatch = deriveUsage({
+      window: { measured: 1000, limit: 4000 },
+      buckets: [{ id: "chat", tokens: 1300, count: 1, items: [] }],
+      estimatedTotal: 1300,
+      steps: [],
+    })
+    expect(mismatch.reconcile.kind).toBe("mismatch")
+    const mismatchBar = stackedBar(
+      mismatch.buckets.map((bucket) => ({ id: bucket.id, label: bucket.label, tokens: bucket.tokens })),
+      10,
+      mismatch.denom,
+    )
+    expect(mismatchBar.filled).toBe(10)
+    expect(mismatchBar.track).toBe(0)
+    expect(mismatchBar.segments[0].tokens).toBe(1300)
+    expect(formatShare(mismatch.buckets[0].tokens, mismatch.denom)).toBe("130.0%")
+  })
+
+  test("builds category charts from the sum of positive item tokens", () => {
+    const items = [
+      { label: "First", tokens: 700 },
+      { label: "Second", tokens: 300 },
+      { label: "Zero", tokens: 0 },
+      { label: "Negative", tokens: -10 },
+    ]
+    const total = sumPositiveTokens(items)
+    expect(total).toBe(1000)
+
+    const bar = stackedBar(
+      items.map((item, index) => ({ id: String(index), label: item.label, tokens: item.tokens })),
+      10,
+      total,
+    )
+    expect(bar.segments.map((segment) => segment.cells)).toEqual([7, 3])
+    expect(bar.filled).toBe(10)
+
+    const single = stackedBar([{ id: "0", label: "Catalog", tokens: 900 }], 10, sumPositiveTokens([{ tokens: 900 }]))
+    expect(single.filled).toBe(10)
+    expect(single.segments[0].cells).toBe(10)
   })
 })

@@ -34,7 +34,9 @@ The plugin registers `/context-stats`. OpenCode's built-in `opencode.stats` plug
 - Automatic compaction threshold when the server reports it.
 - Cache statistics for the last step: read, write, and hit share.
 - Context categories: system instructions, AGENTS.md, MCP, Skills, tool catalog, Code Mode, files, Shell, subagents, messages, reasoning, media, checkpoint, and service notices.
-- Category shares. When the estimate noticeably differs from measured tokens, the window shows a warning and scales small or moderate overestimates down to the measured count. Large mismatches keep the original estimates.
+- A one-line composition bar above the category table with proportional segments colored to match each row. Tiny categories merge into an aggregate `Other` segment.
+- Category shares. Each row has a 10-cell share mini-bar beside its percentage. When the estimate noticeably differs from measured tokens, the window shows a warning and scales small or moderate overestimates down to the measured count. Large mismatches keep the original estimates.
+- An opened category shows its own composition bar, plus item share mini-bars and percentages based on the category item total.
 - Category items with token counts and full text on `Enter`: system prompts and tool definitions come from `contextUsage`, messages and tool output from `session.message.get`, and the rest from `contextRaw`.
 
 If the server does not support these methods, the window reports that statistics are unavailable.
