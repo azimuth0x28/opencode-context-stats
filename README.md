@@ -23,6 +23,8 @@ The plugin registers `/context-stats`. OpenCode's built-in `opencode.stats` plug
 | Open statistics | `/context-stats` or `Context stats` in the command palette |
 | Select a row | `Up` / `Down` or `j` / `k` |
 | Open a category or message | `Enter` or click |
+| Select a row from a chart | Click a chart segment |
+| Open a category or item from a chart | Double-click a chart segment |
 | Scroll a list or text | `PgUp` / `PgDn`, `Home` / `End` |
 | Refresh data | `r` |
 | Go back | `Esc` |
@@ -37,6 +39,7 @@ The plugin registers `/context-stats`. OpenCode's built-in `opencode.stats` plug
 - A one-line composition bar above the category table with proportional segments colored to match each row. Tiny categories merge into an aggregate `Other` segment.
 - Category shares. Each row has a 10-cell share mini-bar beside its percentage. When the estimate noticeably differs from measured tokens, the window shows a warning and scales small or moderate overestimates down to the measured count. Large mismatches keep the original estimates.
 - An opened category shows its own composition bar, plus item share mini-bars and percentages based on the category item total.
+- Click a composition bar segment to select its row and scroll it into view; double-click the segment to open the category or item. An aggregate `Other` segment selects its row when present and has no detail to open.
 - Fixed-width, normalized columns keep token counts, mini-bars, percentages, and `in` / `out` values aligned when labels have different lengths. Long labels are truncated with an ellipsis.
 - Category items with token counts and full text on `Enter`: system prompts and tool definitions come from `contextUsage`, messages and tool output from `session.message.get`, and the rest from `contextRaw`.
 
