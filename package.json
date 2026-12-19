@@ -16,15 +16,12 @@
   "files": [
     "src",
     "README.md",
+    "README.ru.md",
     "LICENSE"
   ],
   "exports": {
     "./tui": "./src/tui.tsx",
     "./package.json": "./package.json"
-  },
-  "scripts": {
-    "build": "bun build src/tui.tsx --external '@opencode/plugin/tui' --external 'solid-js' --external '@opentui/solid' --target=bun --outfile dist/tui.js",
-    "test": "bun test"
   },
   "peerDependencies": {
     "@opencode/plugin": ">=2.0.22 <3",

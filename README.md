@@ -1,77 +1,83 @@
 # opencode-context-stats
 
-TUI-плагин для OpenCode V2. Команда `/stats` открывает отдельное окно со статистикой контекста активной сессии: категории и расчёт как в OpenCode Desktop, доля каждой категории, список сообщений с превью первых 50 символов и полный текст выбранного сообщения.
+TUI plugin for OpenCode V2. The `/stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of messages with the first 50 characters as a preview, and the full text of the selected item.
 
-Плагин не использует токенайзер. Данные приходят из серверных методов OpenCode `experimental.session.contextUsage` и `experimental.session.contextRaw`.
+The plugin needs no tokenizer. It reads the server methods `experimental.session.contextUsage` and `experimental.session.contextRaw`.
 
-## Установка из Git
+Russian documentation: [README.ru.md](README.ru.md).
+
+## Install from Git
 
 ```sh
-opencode plugin add 'git+https://github.com/Azimuth0x28/opencode-context-stats.git'
+opencode plugin add 'git+https://github.com/azimuth0x28/opencode-context-stats.git'
 ```
 
-Поддерживаются и остальные Git-форматы OpenCode, например `github:Azimuth0x28/opencode-context-stats` или SSH-адрес репозитория. Плагин содержит только TUI-часть, поэтому `opencode plugin add` добавит его в глобальный `cli.json`.
+OpenCode also accepts other Git specifiers, such as `github:azimuth0x28/opencode-context-stats` or an SSH repository URL. This package ships only the TUI part, so `opencode plugin add` writes it to the global `cli.json`.
 
-Встроенный плагин `opencode.stats` тоже регистрирует `/stats`. Чтобы команда открывала это окно без конфликта, отключите встроенный плагин в `~/.config/opencode/cli.json`:
+The built-in `opencode.stats` plugin registers `/stats` as well. Disable it so the command opens this window without a conflict. Edit `~/.config/opencode/cli.json` and add `-opencode.stats` next to the entry that `opencode plugin add` wrote:
 
 ```jsonc
 {
   "plugins": [
-    "git+https://github.com/Azimuth0x28/opencode-context-stats.git",
+    "git+https://github.com/azimuth0x28/opencode-context-stats.git",
     "-opencode.stats"
   ]
 }
 ```
 
-Строка установленного плагина может отличаться, если вы ставили его через другой Git-адрес. Важна запись `-opencode.stats`.
+Keep the plugin string exactly as it appears in your config if you installed it with a different Git specifier. The important part is the `-opencode.stats` entry.
 
-## Управление
+## Controls
 
-| Действие | Клавиши |
+| Action | Keys |
 |---|---|
-| Открыть статистику | `/stats` или команда `Context stats` в палитре |
-| Выбрать строку | `↑` / `↓` или `j` / `k` |
-| Открыть категорию или сообщение | `Enter` или клик |
-| Листать список или текст | `PgUp` / `PgDn`, `Home` / `End` |
-| Обновить данные | `r` |
-| Назад | `Esc` |
-| Закрыть окно | `Esc` в корневом экране |
+| Open statistics | `/stats` or `Context stats` in the command palette |
+| Select a row | `Up` / `Down` or `j` / `k` |
+| Open a category or message | `Enter` or click |
+| Scroll a list or text | `PgUp` / `PgDn`, `Home` / `End` |
+| Refresh data | `r` |
+| Go back | `Esc` |
+| Close the window | `Esc` on the root screen |
 
-## Что показывает
+## What it shows
 
-- Измеренное число токенов последнего шага провайдера, лимит модели и процент использования.
-- Порог автоматического компакта, если сервер его сообщает.
-- Статистику кеша последнего шага: чтение, запись и долю попаданий.
-- Категории контекста: системные инструкции, AGENTS.md, MCP, Skills, каталог инструментов, Code Mode, файлы, Shell, субагенты, сообщения, размышления, медиа, checkpoint и служебные уведомления.
-- Доли категорий. При заметном расхождении оценки с измеренным числом токенов показывается предупреждение, а при малом или умеренном превышении оценки масштабируются до измеренного числа. При сильном расхождении остаются исходные оценки.
-- Список элементов категории с токенами и полный текст элемента по `Enter`: системный промпт и определения инструментов приходят из `contextUsage`, сообщения и вывод инструментов из `session.message.get`, остальное из `contextRaw`.
+- Measured token count from the last provider step, the model limit, and usage percentage.
+- Automatic compaction threshold when the server reports it.
+- Cache statistics for the last step: read, write, and hit share.
+- Context categories: system instructions, AGENTS.md, MCP, Skills, tool catalog, Code Mode, files, Shell, subagents, messages, reasoning, media, checkpoint, and service notices.
+- Category shares. When the estimate noticeably differs from measured tokens, the window shows a warning and scales small or moderate overestimates down to the measured count. Large mismatches keep the original estimates.
+- Category items with token counts and full text on `Enter`: system prompts and tool definitions come from `contextUsage`, messages and tool output from `session.message.get`, and the rest from `contextRaw`.
 
-Если сервер не поддерживает эти методы, окно покажет сообщение о недоступности статистики.
+If the server does not support these methods, the window reports that statistics are unavailable.
 
-## Разработка
+## Development
 
-Требуются Bun и OpenCode V2. Плагин проверялся на OpenCode 2.6.4.
+Requirements: Bun and OpenCode V2. Tested on OpenCode 2.6.4.
 
 ```sh
 bun test
-bun run build
+bun build src/tui.tsx --external '@opencode/plugin/tui' --external 'solid-js' --external '@opentui/solid' --target=bun --outfile dist/tui.js
 ```
 
-Для локальной проверки без установки из Git укажите в `~/.config/opencode/cli.json` путь к каталогу проекта:
+To run the working copy without installing from Git, point `~/.config/opencode/cli.json` at the project directory:
 
 ```jsonc
 {
   "plugins": [
-    "/home/evgeniy/workspace/ai/opencode-context-stats",
+    "/path/to/opencode-context-stats",
     "-opencode.stats"
   ]
 }
 ```
 
-Структура:
+Layout:
 
 ```text
-src/tui.tsx       TUI-плагин, команды, окно и навигация
-src/format.ts     форматирование, расчёт долей и сверка с измеренными токенами
-tests/            тесты чистых функций
+src/tui.tsx       TUI plugin, commands, dialog, and navigation
+src/format.ts     formatting, share calculation, and reconciliation with measured tokens
+tests/            unit tests for pure helpers
 ```
+
+## License
+
+MIT
