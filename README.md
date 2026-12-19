@@ -2,6 +2,8 @@
 
 TUI plugin for OpenCode V2. The `/context-stats` command opens a separate window with context usage for the active session: categories and calculations matching OpenCode Desktop, each category's share, a list of items with single-line previews clipped to a fixed label column, and the full text of the selected item.
 
+![Context stats demo](assets/context-stats-demo.gif)
+
 The plugin needs no tokenizer. It reads the server methods `experimental.session.contextUsage` and `experimental.session.contextRaw`.
 
 Russian documentation: [README.ru.md](README.ru.md).

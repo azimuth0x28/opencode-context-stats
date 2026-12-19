@@ -2,6 +2,8 @@
 
 TUI-плагин для OpenCode V2. Команда `/context-stats` открывает отдельное окно со статистикой контекста активной сессии: категории и расчёт как в OpenCode Desktop, доля каждой категории, список элементов с однострочными превью в пределах фиксированной колонки названия и полный текст выбранного элемента.
 
+![Context stats demo](assets/context-stats-demo.gif)
+
 Плагин не использует токенайзер. Данные приходят из серверных методов OpenCode `experimental.session.contextUsage` и `experimental.session.contextRaw`.
 
 Английская документация: [README.md](README.md).
