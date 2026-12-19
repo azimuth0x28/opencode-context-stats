@@ -57,11 +57,31 @@ export function formatShare(tokens: number, denom: number): string {
   return `${((tokens / denom) * 100).toFixed(1)}%`
 }
 
+function singleLine(value: unknown): string {
+  return String(value ?? "").replace(/\s+/g, " ").trim()
+}
+
 /** First `max` characters of a single-line label, with an ellipsis when cut. */
 export function preview(value: string, max = 50): string {
-  const single = String(value ?? "").replace(/\s+/g, " ").trim()
+  const single = singleLine(value)
   if (single.length <= max) return single
   return single.slice(0, max) + "…"
+}
+
+export type ColumnAlign = "left" | "right"
+
+/**
+ * Fits a single-line value into an exact column width. Long labels are clipped
+ * with an ellipsis and short values are padded on the requested side.
+ */
+export function fitColumn(value: unknown, width: number, align: ColumnAlign = "left"): string {
+  const max = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0
+  if (max === 0) return ""
+  let text = singleLine(value)
+  if (text.length > max) {
+    text = max === 1 ? "…" : text.slice(0, max - 1) + "…"
+  }
+  return align === "right" ? text.padStart(max) : text.padEnd(max)
 }
 
 const LABELS: Record<string, string> = {
@@ -239,6 +259,69 @@ export interface StackedBarGeometry {
 }
 
 export const MINI_BAR_WIDTH = 10
+
+const DETAIL_MARKER_WIDTH = 2
+const DETAIL_GAP_WIDTH = 2
+const DETAIL_TOKENS_WIDTH = 8
+const DETAIL_SHARE_WIDTH = 6
+const DETAIL_IN_PREFIX_WIDTH = 5
+const DETAIL_OUT_SEPARATOR_WIDTH = 7
+const DETAIL_MIN_LABEL_WIDTH = 8
+const DETAIL_MAX_LABEL_WIDTH = 50
+
+export interface DetailExtraLayout {
+  inWidth: number
+  outWidth: number
+  width: number
+}
+
+/** Computes fixed widths for the optional `in X / out Y` annotation column. */
+export function detailExtraLayout(
+  items: ReadonlyArray<{ inTok?: unknown; outTok?: unknown }> | null | undefined,
+): DetailExtraLayout {
+  let inWidth = 0
+  let outWidth = 0
+  let hasExtra = false
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      if (item?.inTok == null && item?.outTok == null) continue
+      hasExtra = true
+      inWidth = Math.max(inWidth, formatTokens(Number(item.inTok) || 0).length)
+      outWidth = Math.max(outWidth, formatTokens(Number(item.outTok) || 0).length)
+    }
+  }
+  if (!hasExtra) return { inWidth: 0, outWidth: 0, width: 0 }
+  return {
+    inWidth,
+    outWidth,
+    width: DETAIL_IN_PREFIX_WIDTH + inWidth + DETAIL_OUT_SEPARATOR_WIDTH + outWidth,
+  }
+}
+
+/** Formats an item's `in X / out Y` annotation using shared column widths. */
+export function formatDetailExtra(
+  item: { inTok?: unknown; outTok?: unknown } | null | undefined,
+  layout: DetailExtraLayout,
+): string {
+  if (!item || (item.inTok == null && item.outTok == null)) return ""
+  const inText = formatTokens(Number(item.inTok) || 0).padStart(layout.inWidth)
+  const outText = formatTokens(Number(item.outTok) || 0).padStart(layout.outWidth)
+  return `  in ${inText} / out ${outText}`
+}
+
+/** Computes the label column width that keeps category rows inside the dialog width. */
+export function detailLabelWidth(availableWidth: number, extraWidth: number, withCharts = true): number {
+  const available = Number.isFinite(availableWidth) && availableWidth > 0 ? Math.floor(availableWidth) : 0
+  const extra = Number.isFinite(extraWidth) && extraWidth > 0 ? Math.floor(extraWidth) : 0
+  const chartColumns = withCharts
+    ? DETAIL_GAP_WIDTH + MINI_BAR_WIDTH + 1 + DETAIL_SHARE_WIDTH
+    : 0
+  const fixed = DETAIL_MARKER_WIDTH + DETAIL_GAP_WIDTH + DETAIL_TOKENS_WIDTH + chartColumns + extra
+  return Math.max(
+    DETAIL_MIN_LABEL_WIDTH,
+    Math.min(DETAIL_MAX_LABEL_WIDTH, available - fixed),
+  )
+}
 
 /** Sums positive token values from category items, ignoring zero and invalid entries. */
 export function sumPositiveTokens(items: ReadonlyArray<{ tokens?: unknown }> | null | undefined): number {

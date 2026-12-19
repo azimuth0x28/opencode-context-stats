@@ -1,13 +1,17 @@
 /** @jsxImportSource @opentui/solid */
 // Context stats TUI plugin: `/context-stats` opens a context window breakdown whose categories,
 // token accounting and reconciliation mirror OpenCode Desktop. Selecting a category
-// lists its items (50-char preview + tokens); selecting an item opens its full text.
+// lists its items (fixed-width label preview + tokens); selecting an item opens its full text.
 import { Plugin } from "@opencode/plugin/tui"
 import { createSignal, For, Show } from "solid-js"
 import {
   categoryLabel,
   deriveUsage,
+  detailExtraLayout,
+  detailLabelWidth,
+  fitColumn,
   formatBytes,
+  formatDetailExtra,
   formatShare,
   formatTokens,
   MINI_BAR_WIDTH,
@@ -892,9 +896,9 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
             <For each={visible()}>
               {(entry: any) => {
                 const selected = () => v().sel === entry.index
-                const label = entry.row.label.padEnd(30)
-                const tokens = formatTokens(entry.row.tokens).padStart(8)
-                const share = entry.row.share.padStart(7)
+                const label = fitColumn(entry.row.label, 30)
+                const tokens = fitColumn(formatTokens(entry.row.tokens), 8, "right")
+                const share = fitColumn(entry.row.share, 7, "right")
                 const count = entry.row.kind === "bucket" ? String(entry.row.count) : ""
                 const cells = () => miniBarCells(Number(entry.row.shareValue) || 0)
                 const fill = () => "█".repeat(cells())
@@ -964,6 +968,9 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
   const chartsVisible = () => {
     return !!bucket() && !props.ctrl.loading() && !props.ctrl.failure() && itemDenom() > 0
   }
+  const availableWidth = () => stackedBarWidth(props.ctrl.textWidth())
+  const extraLayout = () => detailExtraLayout(items())
+  const labelWidth = () => detailLabelWidth(availableWidth(), extraLayout().width, chartsVisible())
   const itemColor = (index: number, item: any) => {
     if (isOtherLabel(item)) return muted()
     return categoricalThemeColor(theme(), index)
@@ -1015,27 +1022,25 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
           <For each={visible()}>
             {(entry: any) => {
               const selected = () => v().sel === entry.index
-              const label = preview(entry.item.label || entry.item.id || "item", 50)
-              const tokens = formatTokens(entry.item.tokens || 0).padStart(8)
-              const extra =
-                entry.item.inTok != null || entry.item.outTok != null
-                  ? `  in ${formatTokens(entry.item.inTok || 0)} / out ${formatTokens(entry.item.outTok || 0)}`
-                  : ""
+              const label = () =>
+                fitColumn(entry.item.label || entry.item.id || "item", labelWidth())
+              const tokens = () => fitColumn(formatTokens(entry.item.tokens || 0), 8, "right")
+              const extra = () => formatDetailExtra(entry.item, extraLayout())
               const itemTokens = () => Math.max(0, Number(entry.item.tokens) || 0)
               const cells = () => miniBarCells(itemDenom() > 0 ? itemTokens() / itemDenom() : 0)
               const fill = () => "█".repeat(cells())
               const track = () => "░".repeat(Math.max(0, MINI_BAR_WIDTH - cells()))
-              const pct = () => formatShare(itemTokens(), itemDenom()).padStart(6)
+              const pct = () => fitColumn(formatShare(itemTokens(), itemDenom()), 6, "right")
               const rowFg = () => (selected() ? theme().text.base : theme().text.muted)
-              const plain = () => (selected() ? "› " : "  ") + label + "  " + tokens + extra
+              const plain = () => (selected() ? "› " : "  ") + label() + "  " + tokens() + extra()
               return (
                 <box onMouseUp={() => props.ctrl.openItem(v().catId, entry.index)}>
                   <Show when={chartsVisible()} fallback={<text fg={rowFg()}>{plain()}</text>}>
                     <text fg={rowFg()}>
-                      {(selected() ? "› " : "  ") + label + "  " + tokens + "  "}
+                      {(selected() ? "› " : "  ") + label() + "  " + tokens() + "  "}
                       <span style={{ fg: itemColor(entry.index, entry.item) }}>{fill()}</span>
                       <span style={{ fg: muted() }}>{track()}</span>
-                      {" " + pct() + extra}
+                      {" " + pct() + extra()}
                     </text>
                   </Show>
                 </box>
