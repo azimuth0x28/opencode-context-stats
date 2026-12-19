@@ -24,6 +24,38 @@ import {
 } from "./format"
 
 const COLOR_STEPS = [400, 300, 500, 200, 600, 100, 700, 50, 800, 900, 950] as const
+const DOUBLE_CLICK_MS = 350
+
+function createClickTracker() {
+  let lastKey: string | null = null
+  let lastAt = 0
+  return {
+    click(key: string, now: number): boolean {
+      const isDouble = lastKey === key && now >= lastAt && now - lastAt <= DOUBLE_CLICK_MS
+      if (isDouble) {
+        lastKey = null
+        lastAt = 0
+      } else {
+        lastKey = key
+        lastAt = now
+      }
+      return isDouble
+    },
+  }
+}
+
+const clickTrackers = new WeakMap<object, Record<string, ReturnType<typeof createClickTracker>>>()
+
+function clickTrackerFor(owner: any, name: string) {
+  if (!owner || typeof owner !== "object") return createClickTracker()
+  let trackers = clickTrackers.get(owner)
+  if (!trackers) {
+    trackers = {}
+    clickTrackers.set(owner, trackers)
+  }
+  if (!trackers[name]) trackers[name] = createClickTracker()
+  return trackers[name]
+}
 
 function baseThemeColor(theme: any): any {
   return theme?.text?.base ?? theme?.text?.muted
@@ -575,6 +607,21 @@ export default Plugin.define({
       setView({ ...v, sel, offset })
     }
 
+    function selectIndex(index: number) {
+      const v = view()
+      if (v.kind !== "stats" && v.kind !== "category") return
+      const len = listLength(v)
+      if (len <= 0 || !Number.isFinite(index)) return
+      const sel = Math.floor(index)
+      if (sel < 0 || sel >= len) return
+      const page = pageSize()
+      let offset = v.offset || 0
+      if (sel < offset) offset = sel
+      if (sel >= offset + page) offset = sel - page + 1
+      offset = Math.max(0, Math.min(Math.max(0, len - page), offset))
+      setView({ ...v, sel, offset })
+    }
+
     function scrollMessage(delta: number) {
       const v = view()
       if (v.kind !== "message") return
@@ -628,6 +675,7 @@ export default Plugin.define({
       termHeight,
       openCategory,
       openItem,
+      selectIndex,
       refresh,
     }
 
@@ -803,6 +851,22 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
     if (row.kind !== "bucket") return
     props.ctrl.openCategory(row.id)
   }
+  const clickTracker = clickTrackerFor(props.ctrl, "stats")
+  const segmentRowIndex = (segment: any) => {
+    if (segment?.key === "other" || segment?.label === "Other") {
+      return rows().findIndex((row: any) => row.kind === "other")
+    }
+    return rows().findIndex((row: any) => row.kind === "bucket" && row.id === segment?.key)
+  }
+  const onSegmentClick = (segment: any, event?: any) => {
+    if (event?.button != null && event.button !== 0) return
+    const index = segmentRowIndex(segment)
+    if (index >= 0) props.ctrl.selectIndex(index)
+    const key = `stats:${segment?.key ?? ""}:${Number(segment?.tokens) || 0}`
+    if (!clickTracker.click(key, Date.now())) return
+    const row = rows()[index]
+    if (row && row.kind === "bucket") props.ctrl.openCategory(row.id)
+  }
   const selectedHint = () => {
     const row = rows()[v().sel]
     if (!row || row.kind !== "bucket") return ""
@@ -876,17 +940,20 @@ function StatsView(props: { context: any; ctrl: any; theme: any }) {
             </Show>
             <Show when={chartsVisible()}>
               <box flexDirection="row">
-                <text>
-                  {"  "}
-                  {statsBar().segments.map((segment: any) =>
-                    segment.cells > 0 ? (
-                      <span style={{ fg: segmentColor(segment) }}>{"█".repeat(segment.cells)}</span>
-                    ) : null,
-                  )}
-                  {statsBar().track > 0 ? (
-                    <span style={{ fg: muted() }}>{"░".repeat(statsBar().track)}</span>
-                  ) : null}
-                </text>
+                <text>{"  "}</text>
+                {statsBar().segments.map((segment: any) =>
+                  segment.cells > 0 ? (
+                    <box
+                      width={segment.cells}
+                      onMouseUp={(event: any) => onSegmentClick(segment, event)}
+                    >
+                      <text fg={segmentColor(segment)}>{"█".repeat(segment.cells)}</text>
+                    </box>
+                  ) : null,
+                )}
+                {statsBar().track > 0 ? (
+                  <text fg={muted()}>{"░".repeat(statsBar().track)}</text>
+                ) : null}
               </box>
             </Show>
             <text fg={theme().text.muted}>{" "}</text>
@@ -991,6 +1058,24 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
     }))
     return stackedBar(inputs, stackedBarWidth(props.ctrl.textWidth()), itemDenom())
   }
+  const clickTracker = clickTrackerFor(props.ctrl, "category")
+  const isOtherSegment = (segment: any) => segment?.key === "other" || segment?.label === "Other"
+  const itemIndexForSegment = (segment: any) => {
+    if (isOtherSegment(segment)) return items().findIndex((item) => isOtherLabel(item))
+    const match = /^item-(\d+)$/.exec(String(segment?.key ?? ""))
+    if (!match) return -1
+    const index = Number(match[1])
+    return Number.isInteger(index) && index >= 0 && index < items().length ? index : -1
+  }
+  const onSegmentClick = (segment: any, event?: any) => {
+    if (event?.button != null && event.button !== 0) return
+    const index = itemIndexForSegment(segment)
+    if (index >= 0) props.ctrl.selectIndex(index)
+    const key = `category:${v().catId}:${segment?.key ?? ""}:${Number(segment?.tokens) || 0}`
+    if (!clickTracker.click(key, Date.now())) return
+    if (isOtherSegment(segment)) return
+    if (index >= 0) void props.ctrl.openItem(v().catId, index)
+  }
   return (
     <box flexDirection="column">
       <box flexDirection="row" justifyContent="space-between">
@@ -1003,17 +1088,20 @@ function CategoryView(props: { context: any; ctrl: any; theme: any }) {
       </Show>
       <Show when={chartsVisible()}>
         <box flexDirection="row">
-          <text>
-            {"  "}
-            {categoryBar().segments.map((segment: any) =>
-              segment.cells > 0 ? (
-                <span style={{ fg: segmentColor(segment) }}>{"█".repeat(segment.cells)}</span>
-              ) : null,
-            )}
-            {categoryBar().track > 0 ? (
-              <span style={{ fg: muted() }}>{"░".repeat(categoryBar().track)}</span>
-            ) : null}
-          </text>
+          <text>{"  "}</text>
+          {categoryBar().segments.map((segment: any) =>
+            segment.cells > 0 ? (
+              <box
+                width={segment.cells}
+                onMouseUp={(event: any) => onSegmentClick(segment, event)}
+              >
+                <text fg={segmentColor(segment)}>{"█".repeat(segment.cells)}</text>
+              </box>
+            ) : null,
+          )}
+          {categoryBar().track > 0 ? (
+            <text fg={muted()}>{"░".repeat(categoryBar().track)}</text>
+          ) : null}
         </box>
       </Show>
       <text fg={theme().text.muted}>{" "}</text>
